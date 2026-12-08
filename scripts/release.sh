@@ -20,7 +20,6 @@ fail() { echo "error: $*" >&2; exit 1; }
 [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || fail "usage: scripts/release.sh X.Y.Z"
 [ -z "$(git status --porcelain)" ] || fail "working tree is not clean"
 [ "$(git branch --show-current)" = "main" ] || fail "releases are made from main"
-git rev-parse "$TAG" >/dev/null 2>&1 && fail "$TAG already exists"
 [ -d "$TAP/.git" ] || fail "no tap checkout at $TAP (set SCRIBE_TAP)"
 [ -z "$(git -C "$TAP" status --porcelain Formula)" ] || fail "the tap has uncommitted formula changes"
 gh auth status >/dev/null 2>&1 || fail "gh is not logged in"
@@ -33,6 +32,11 @@ git fetch -q origin main
 read -r BEHIND AHEAD <<<"$(git rev-list --left-right --count origin/main...HEAD)"
 [ "$BEHIND" = 0 ] || fail "main is $BEHIND commit(s) behind origin/main; pull first"
 [ "$AHEAD" = 0 ] || fail "main is $AHEAD commit(s) ahead of origin/main; push first"
+# Checked after the fetch above, which follows tags into this repository: a tag
+# someone else has already pushed is not visible before it, and finding out at
+# `git tag` wastes the whole build.
+git rev-parse "$TAG" >/dev/null 2>&1 && fail "$TAG already exists"
+
 git -C "$TAP" fetch -q origin main
 git -C "$TAP" merge -q --ff-only origin/main \
   || fail "the tap checkout at $TAP cannot fast-forward to origin/main"
