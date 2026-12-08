@@ -263,6 +263,9 @@ struct MenuContent: View {
             parts.append(controller.activePlatforms.joined(separator: ", "))
         }
         parts.append("\(controller.transcribedLines) lines")
+        if controller.shortRecordingWillBeDiscarded {
+            parts.append("saved only if longer than \(ScribeController.spoken(seconds: prefs.minimumMeetingSeconds))")
+        }
         return parts.joined(separator: " · ")
     }
 
@@ -290,6 +293,27 @@ struct MenuContent: View {
 
     @ViewBuilder private var actions: some View {
         switch controller.state {
+        case .recording where controller.confirmingShortStop:
+            VStack(alignment: .leading, spacing: 8) {
+                Text("This recording is shorter than \(ScribeController.spoken(seconds: prefs.minimumMeetingSeconds)), so it won't be saved unless you choose to save it.")
+                    .font(.system(size: 11))
+                    .fixedSize(horizontal: false, vertical: true)
+                GlassEffectContainer(spacing: 6) {
+                    HStack(spacing: 6) {
+                        Button { controller.saveShortRecording() } label: {
+                            Text("Save anyway").frame(maxWidth: .infinity)
+                        }
+                        .buttonStyle(.glassProminent)
+                        Button("Keep recording") { controller.keepRecording() }
+                            .buttonStyle(.glass)
+                        Button("Discard") { controller.discardCurrent() }
+                            .buttonStyle(.glass)
+                    }
+                }
+                .controlSize(.regular)
+            }
+            .padding(.horizontal, 10)
+
         case .recording:
             GlassEffectContainer(spacing: 6) {
                 HStack(spacing: 6) {

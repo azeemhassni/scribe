@@ -18,6 +18,12 @@ final class ScribeController: ObservableObject {
     @Published private(set) var recordingStarted: Date?
     @Published private(set) var activePlatforms: [String] = []
     @Published private(set) var transcribedLines = 0
+    /// A Record now recording that will be discarded if stopped before the
+    /// minimum length, so the menu can say so while it runs.
+    @Published private(set) var shortRecordingWillBeDiscarded = false
+    /// Stop was pressed on a recording too short to keep; the menu asks what
+    /// to do while it keeps recording.
+    @Published private(set) var confirmingShortStop = false
     @Published private(set) var warnings: [String] = []
     /// A meeting that was detected but not yet recorded, in ask mode.
     @Published private(set) var detectedMeeting: MeetingCandidate?
@@ -170,6 +176,7 @@ final class ScribeController: ObservableObject {
         self.session = session
         recordingStarted = session.startedAt
         activePlatforms = platforms
+        shortRecordingWillBeDiscarded = manual && !prefs.keepShortManualRecordings && prefs.minimumMeetingSeconds > 0
         transcribedLines = 0
         warnings = []
         silenceWarned = false
@@ -184,18 +191,43 @@ final class ScribeController: ObservableObject {
         Log.info("recording started (\(platforms.joined(separator: ", ")))\(title.map { " · calendar: \($0)" } ?? "")")
     }
 
+    /// Stopping a Record now recording before the minimum would throw it away.
+    /// Ask first, while it can still be saved, rather than explain afterwards.
     func stopManually() {
+        if let session, shortRecordingWillBeDiscarded,
+           session.duration < Double(prefs.minimumMeetingSeconds) {
+            confirmingShortStop = true
+            return
+        }
         Task { await endRecording(discard: false) }
     }
+
+    /// Answers to the short-recording question.
+    func saveShortRecording() {
+        confirmingShortStop = false
+        Task { await endRecording(discard: false, keepAnyLength: true) }
+    }
+
+    func keepRecording() { confirmingShortStop = false }
 
     func discardCurrent() {
         Task { await endRecording(discard: true) }
     }
 
-    private func endRecording(discard: Bool) async {
+    /// "45 seconds", "2 minutes", "1 min 30 s".
+    static func spoken(seconds: Int) -> String {
+        if seconds < 60 { return seconds == 1 ? "1 second" : "\(seconds) seconds" }
+        let minutes = seconds / 60, rest = seconds % 60
+        if rest == 0 { return minutes == 1 ? "1 minute" : "\(minutes) minutes" }
+        return "\(minutes) min \(rest) s"
+    }
+
+    private func endRecording(discard: Bool, keepAnyLength: Bool = false) async {
         guard let session else { return }
         self.session = nil
         recordingStarted = nil
+        shortRecordingWillBeDiscarded = false
+        confirmingShortStop = false
 
         if discard {
             state = .processing("Discarding…")
@@ -210,8 +242,8 @@ final class ScribeController: ObservableObject {
         let result = await Task.detached(priority: .userInitiated) { session.finish() }.value
         warnings = result.warnings
 
-        let keepAnyLength = session.manual && prefs.keepShortManualRecordings
-        guard keepAnyLength || result.duration >= Double(prefs.minimumMeetingSeconds) else {
+        let keep = keepAnyLength || (session.manual && prefs.keepShortManualRecordings)
+        guard keep || result.duration >= Double(prefs.minimumMeetingSeconds) else {
             session.discardAudio()
             state = .idle
             Log.info("session was \(Int(result.duration))s — below the \(prefs.minimumMeetingSeconds)s threshold, discarded")
