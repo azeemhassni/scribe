@@ -24,6 +24,12 @@ final class MeetingSession {
 
     private(set) var systemAudioAvailable = false
     private(set) var microphoneAvailable = false
+    /// Started with Record now rather than by meeting detection. With the
+    /// keepShortManualRecordings setting on, a short one is kept.
+    let manual: Bool
+    /// A manual recording with no call detected, such as a voice memo. Silent
+    /// system audio then just means nothing was playing.
+    var isSoloRecording: Bool { manual && platforms.isEmpty }
 
     var duration: TimeInterval { Date().timeIntervalSince(startedAt) }
 
@@ -38,8 +44,9 @@ final class MeetingSession {
         return utterances.count
     }
 
-    init(platforms: [String], calendarTitle: String?, settings: Prefs, segmentSeconds: Int? = nil) {
+    init(platforms: [String], calendarTitle: String?, settings: Prefs, segmentSeconds: Int? = nil, manual: Bool = false) {
         self.platforms = platforms
+        self.manual = manual
         self.calendarTitle = calendarTitle
         let stamp = DateFormatter()
         stamp.dateFormat = "yyyy-MM-dd-HHmmss"
@@ -118,7 +125,7 @@ final class MeetingSession {
         var warnings = errors
         lock.unlock()
 
-        if systemAudioAvailable, (systemWriter?.peakLevel ?? 0) < 0.001 {
+        if systemAudioAvailable, !isSoloRecording, (systemWriter?.peakLevel ?? 0) < 0.001 {
             warnings.append("The other participants' audio came through completely silent. Allow Scribe under System Settings › Privacy & Security › Screen & System Audio Recording.")
         }
         if microphoneAvailable, (micWriter?.peakLevel ?? 0) < 0.001 {

@@ -57,6 +57,11 @@ final class Prefs: ObservableObject {
     @Published var minimumMeetingSeconds: Int {
         didSet { defaults.set(minimumMeetingSeconds, forKey: "minimumMeetingSeconds") }
     }
+    /// Save a recording started with Record now even when it is shorter than
+    /// minimumMeetingSeconds. Off by default.
+    @Published var keepShortManualRecordings: Bool {
+        didSet { defaults.set(keepShortManualRecordings, forKey: "keepShortManualRecordings") }
+    }
     @Published var useCalendarTitles: Bool {
         didSet { defaults.set(useCalendarTitles, forKey: "useCalendarTitles") }
     }
@@ -142,6 +147,7 @@ final class Prefs: ObservableObject {
         startDelaySeconds = defaults.object(forKey: "startDelaySeconds") as? Int ?? 8
         stopDelaySeconds = defaults.object(forKey: "stopDelaySeconds") as? Int ?? 45
         minimumMeetingSeconds = defaults.object(forKey: "minimumMeetingSeconds") as? Int ?? 120
+        keepShortManualRecordings = defaults.object(forKey: "keepShortManualRecordings") as? Bool ?? false
         useCalendarTitles = defaults.object(forKey: "useCalendarTitles") as? Bool ?? true
         ignoredBundleIDs = defaults.string(forKey: "ignoredBundleIDs") ?? ""
 
