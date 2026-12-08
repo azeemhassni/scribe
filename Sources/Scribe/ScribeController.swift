@@ -109,7 +109,7 @@ final class ScribeController: ObservableObject {
     /// saved, rather than in the notes afterwards.
     private func checkForSilentStreams(_ session: MeetingSession) {
         guard !silenceWarned, session.duration > 90 else { return }
-        if session.systemAudioAvailable, session.systemPeak < 0.001 {
+        if session.systemAudioAvailable, !session.isSoloRecording, session.systemPeak < 0.001 {
             silenceWarned = true
             warnings.append("The other participants are recording as silence. Quit Scribe, then reopen it from Finder or Spotlight rather than from a terminal — macOS grants audio capture to whichever app launched it.")
         } else if session.microphoneAvailable, session.micPeak < 0.001 {
@@ -153,12 +153,12 @@ final class ScribeController: ObservableObject {
         guard session == nil else { return }
         let name = detectedMeeting?.name ?? detector.currentCandidate()?.name
         clearDetectedMeeting()
-        beginRecording(platforms: name.map { [$0] } ?? [])
+        beginRecording(platforms: name.map { [$0] } ?? [], manual: true)
     }
 
-    private func beginRecording(platforms: [String]) {
+    private func beginRecording(platforms: [String], manual: Bool = false) {
         let title = prefs.useCalendarTitles ? CalendarLookup.currentEventTitle() : nil
-        let session = MeetingSession(platforms: platforms, calendarTitle: title, settings: prefs)
+        let session = MeetingSession(platforms: platforms, calendarTitle: title, settings: prefs, manual: manual)
         do {
             try session.start()
         } catch {
@@ -210,7 +210,8 @@ final class ScribeController: ObservableObject {
         let result = await Task.detached(priority: .userInitiated) { session.finish() }.value
         warnings = result.warnings
 
-        guard result.duration >= Double(prefs.minimumMeetingSeconds) else {
+        let keepAnyLength = session.manual && prefs.keepShortManualRecordings
+        guard keepAnyLength || result.duration >= Double(prefs.minimumMeetingSeconds) else {
             session.discardAudio()
             state = .idle
             Log.info("session was \(Int(result.duration))s — below the \(prefs.minimumMeetingSeconds)s threshold, discarded")

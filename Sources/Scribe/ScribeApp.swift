@@ -517,6 +517,7 @@ struct PreferencesView: View {
             LabeledContent("Discard under") {
                 Stepper("\(prefs.minimumMeetingSeconds)s", value: $prefs.minimumMeetingSeconds, in: 0...900, step: 30)
             }
+            Toggle("Save manual recordings of any length", isOn: $prefs.keepShortManualRecordings)
             Toggle("Use calendar event titles", isOn: $prefs.useCalendarTitles)
             TextField("Ignore bundle IDs", text: $prefs.ignoredBundleIDs, prompt: Text("com.apple.VoiceMemos, …"))
         }
