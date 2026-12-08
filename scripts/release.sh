@@ -25,6 +25,18 @@ git rev-parse "$TAG" >/dev/null 2>&1 && fail "$TAG already exists"
 [ -z "$(git -C "$TAP" status --porcelain Formula)" ] || fail "the tap has uncommitted formula changes"
 gh auth status >/dev/null 2>&1 || fail "gh is not logged in"
 
+# The tag names whatever is checked out here, so a stale checkout releases
+# yesterday's code. Both repositories have to be level with GitHub: this one
+# because it is what gets tagged, the tap because the formula commit lands on
+# top of whatever else has been merged there.
+git fetch -q origin main
+read -r BEHIND AHEAD <<<"$(git rev-list --left-right --count origin/main...HEAD)"
+[ "$BEHIND" = 0 ] || fail "main is $BEHIND commit(s) behind origin/main; pull first"
+[ "$AHEAD" = 0 ] || fail "main is $AHEAD commit(s) ahead of origin/main; push first"
+git -C "$TAP" fetch -q origin main
+git -C "$TAP" merge -q --ff-only origin/main \
+  || fail "the tap checkout at $TAP cannot fast-forward to origin/main"
+
 # The formula builds from source, so a tag that does not compile is a broken
 # release for everyone who installs it. Find that out before tagging.
 echo "==> Building $VERSION"
@@ -49,7 +61,6 @@ sed -i '' \
   "$FORMULA"
 grep -q "\"$SHA\"" "$FORMULA" || fail "could not rewrite $FORMULA"
 
-git -C "$TAP" pull -q --ff-only
 git -C "$TAP" commit -qm "Scribe $VERSION" -- Formula/scribe.rb
 git -C "$TAP" push -q
 echo "Released: $(gh release view "$TAG" --json url --jq .url)"
